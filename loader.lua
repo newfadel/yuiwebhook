@@ -1,11 +1,11 @@
 --// =========================================================
---// YUI FISH IT ONLY LOADERS
+--// YUI FISH IT ONLY LOADER — slim futuristic HUD (red theme)
 --// =========================================================
 
 local ALLOWED_PLACE_ID = 121864768012064
 
 if game.PlaceId ~= ALLOWED_PLACE_ID then
-    return
+	return
 end
 
 local Players = game:GetService("Players")
@@ -14,817 +14,1023 @@ local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 if not player then
-    return
+	return
 end
 
 local playerGui = player:WaitForChild("PlayerGui", 10)
 if not playerGui then
-    return
+	return
 end
 
 local camera = Workspace.CurrentCamera
 if not camera then
-    return
+	return
 end
 
 local VERSION_URLS = {
-    NEW = "https://webhook.fadel.web.id/update",
-    OLD = "https://raw.githubusercontent.com/newfadel/yuiwebhook/refs/heads/master/webhook_old.lua",
+	NEW = "https://webhook.fadel.web.id/update",
+	OLD = "https://raw.githubusercontent.com/newfadel/yuiwebhook/refs/heads/master/webhook_old.lua",
 }
+
+local AUTO_SELECT_SECONDS = 6
 
 -- =========================================================
 -- LICENSE MONITOR BRIDGE
 -- =========================================================
 local function resolveLicenseMonitor()
-    local candidates = {}
+	local candidates = {}
 
-    local okGenv, genv = pcall(function()
-        return getgenv and getgenv()
-    end)
-    if okGenv and type(genv) == "table" then
-        table.insert(candidates, genv)
-    end
+	local okGenv, genv = pcall(function()
+		return getgenv and getgenv()
+	end)
+	if okGenv and type(genv) == "table" then
+		table.insert(candidates, genv)
+	end
 
-    local okFenv, fenv = pcall(function()
-        return getfenv and getfenv(0)
-    end)
-    if okFenv and type(fenv) == "table" then
-        table.insert(candidates, fenv)
-    end
+	local okFenv, fenv = pcall(function()
+		return getfenv and getfenv(0)
+	end)
+	if okFenv and type(fenv) == "table" then
+		table.insert(candidates, fenv)
+	end
 
-    local okG, gtbl = pcall(function()
-        return _G
-    end)
-    if okG and type(gtbl) == "table" then
-        table.insert(candidates, gtbl)
-    end
+	local okG, gtbl = pcall(function()
+		return _G
+	end)
+	if okG and type(gtbl) == "table" then
+		table.insert(candidates, gtbl)
+	end
 
-    for _, env in ipairs(candidates) do
-        if env.yui_license_monitor ~= nil then
-            return env.yui_license_monitor
-        end
-    end
+	for _, env in ipairs(candidates) do
+		if env.yui_license_monitor ~= nil then
+			return env.yui_license_monitor
+		end
+	end
 
-    return nil
+	return nil
 end
 
 local yui_license_monitor = resolveLicenseMonitor()
 
 -- =========================================================
+-- THEME
+-- =========================================================
+local T = {
+	canvas = Color3.fromRGB(8, 3, 4),
+	surface = Color3.fromRGB(18, 7, 8),
+	surfaceHover = Color3.fromRGB(30, 11, 13),
+	control = Color3.fromRGB(34, 13, 15),
+	border = Color3.fromRGB(58, 21, 23),
+	borderStrong = Color3.fromRGB(138, 26, 30),
+	text = Color3.fromRGB(246, 236, 234),
+	muted = Color3.fromRGB(184, 148, 146),
+	faint = Color3.fromRGB(112, 78, 78),
+	accent = Color3.fromRGB(190, 28, 40),
+	accentSoft = Color3.fromRGB(50, 11, 15),
+	accentGlow = Color3.fromRGB(255, 88, 80),
+	blood = Color3.fromRGB(110, 6, 16),
+	success = Color3.fromRGB(62, 214, 150),
+	danger = Color3.fromRGB(255, 108, 56),
+	white = Color3.fromRGB(255, 255, 255),
+}
+
+local FONT_HEAVY = Enum.Font.GothamBlack
+local FONT_BOLD = Enum.Font.GothamBold
+local FONT_REGULAR = Enum.Font.Gotham
+local FONT_MONO = Enum.Font.RobotoMono
+
+-- =========================================================
+-- UI HELPERS
+-- =========================================================
+local function create(className, props)
+	local inst = Instance.new(className)
+	for key, value in pairs(props or {}) do
+		if key ~= "Parent" then
+			inst[key] = value
+		end
+	end
+	if props and props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+local function corner(parent, radius)
+	return create("UICorner", { CornerRadius = UDim.new(0, radius or 4), Parent = parent })
+end
+
+local function stroke(parent, color, thickness, transparency)
+	return create("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = color or T.border,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+		Parent = parent,
+	})
+end
+
+local function gradient(parent, colorA, colorB, rotation)
+	return create("UIGradient", {
+		Color = ColorSequence.new(colorA, colorB or colorA),
+		Rotation = rotation or 0,
+		Parent = parent,
+	})
+end
+
+-- Makes a gradient transparent at both ends (glow-line look).
+local function fadeEdges(g)
+	g.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	return g
+end
+
+local function label(parent, text, size, color, font, props)
+	local l = create("TextLabel", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = tostring(text or ""),
+		TextSize = size or 12,
+		TextColor3 = color or T.text,
+		Font = font or FONT_REGULAR,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Parent = parent,
+	})
+	for key, value in pairs(props or {}) do
+		l[key] = value
+	end
+	return l
+end
+
+local function line(parent, size, position, color, transparency)
+	return create("Frame", {
+		Size = size,
+		Position = position,
+		BackgroundColor3 = color or T.border,
+		BackgroundTransparency = transparency or 0,
+		BorderSizePixel = 0,
+		Parent = parent,
+	})
+end
+
+-- HUD corner brackets: an L-shape on each corner of the parent.
+local function brackets(parent, color, len, thickness)
+	len = len or 8
+	thickness = thickness or 1
+	local parts = {}
+	for _, c in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+		local sx, sy = c[1], c[2]
+		local hx = sx == 0 and 0 or -len
+		local hy = sy == 0 and 0 or -thickness
+		parts[#parts + 1] = line(parent, UDim2.fromOffset(len, thickness), UDim2.new(sx, hx, sy, hy), color)
+		local vx = sx == 0 and 0 or -thickness
+		local vy = sy == 0 and 0 or -len
+		parts[#parts + 1] = line(parent, UDim2.fromOffset(thickness, len), UDim2.new(sx, vx, sy, vy), color)
+	end
+	for _, p in ipairs(parts) do
+		p.ZIndex = 5
+	end
+	return parts
+end
+
+local function tween(inst, duration, goal, style, direction)
+	local t = TweenService:Create(
+		inst,
+		TweenInfo.new(duration, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out),
+		goal
+	)
+	t:Play()
+	return t
+end
+
+local function loop(inst, duration, goal, style)
+	local t = TweenService:Create(
+		inst,
+		TweenInfo.new(duration, style or Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1),
+		goal
+	)
+	t:Play()
+	return t
+end
+
+-- Fades a container and its descendants to invisible.
+local function fadeOut(container, duration)
+	duration = duration or 0.25
+	local info = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local function fade(inst)
+		local goal = {}
+		if inst:IsA("GuiObject") then goal.BackgroundTransparency = 1 end
+		if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then goal.TextTransparency = 1 end
+		if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then goal.ImageTransparency = 1 end
+		if inst:IsA("UIStroke") then goal.Transparency = 1 end
+		if next(goal) then TweenService:Create(inst, info, goal):Play() end
+	end
+	fade(container)
+	for _, descendant in ipairs(container:GetDescendants()) do
+		fade(descendant)
+	end
+	task.wait(duration)
+end
+
+-- Text "decode" effect: random glyphs resolve left-to-right into the final text.
+local GLYPHS = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/<>_+"
+local decodeTokens = setmetatable({}, { __mode = "k" })
+
+local function decode(lbl, finalText, duration)
+	finalText = tostring(finalText or "")
+	duration = duration or 0.35
+	local token = {}
+	decodeTokens[lbl] = token
+	task.spawn(function()
+		local steps = math.max(1, math.floor(duration / 0.03))
+		for i = 1, steps do
+			if decodeTokens[lbl] ~= token or not lbl.Parent then
+				return
+			end
+			local revealed = math.floor(#finalText * i / steps)
+			local out = { finalText:sub(1, revealed) }
+			for j = revealed + 1, #finalText do
+				if finalText:sub(j, j) == " " then
+					out[#out + 1] = " "
+				else
+					local r = math.random(1, #GLYPHS)
+					out[#out + 1] = GLYPHS:sub(r, r)
+				end
+			end
+			lbl.Text = table.concat(out)
+			task.wait(0.03)
+		end
+		if decodeTokens[lbl] == token and lbl.Parent then
+			lbl.Text = finalText
+		end
+	end)
+end
+
+-- Diamond mark (rotated square) used as the brand logo.
+local function diamond(parent, size, position)
+	local d = create("Frame", {
+		Size = UDim2.fromOffset(size, size),
+		Position = position,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Rotation = 45,
+		BackgroundColor3 = T.white,
+		BorderSizePixel = 0,
+		Parent = parent,
+	})
+	corner(d, 2)
+	gradient(d, T.accentGlow, T.blood, 90)
+	return d
+end
+
+-- Thin outlined tag.
+local function tag(parent, text, color, layoutOrder)
+	local t = label(parent, text, 9, color, FONT_MONO, {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 15),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		LayoutOrder = layoutOrder or 0,
+	})
+	corner(t, 3)
+	stroke(t, color, 1, 0.55)
+	create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = t })
+	return t
+end
+
+-- =========================================================
 -- UI ROOT
 -- =========================================================
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "YuiMiniLoader"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.DisplayOrder = 999
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = playerGui
+local screenGui = create("ScreenGui", {
+	Name = "YuiMiniLoader",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 999,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = playerGui,
+})
 
 -- =========================================================
--- LOADER UI
+-- LOADER HUD (slim)
 -- =========================================================
-local root = Instance.new("Frame")
-root.Name = "Root"
-root.Size = UDim2.fromOffset(138, 42)
-root.Position = UDim2.new(0, 8, 0.5, 0)
-root.AnchorPoint = Vector2.new(0, 0.5)
-root.BackgroundColor3 = Color3.fromRGB(17, 22, 31)
-root.BorderSizePixel = 0
-root.Visible = false
-root.Parent = screenGui
+local ROOT_W, ROOT_H = 250, 44
+local CORE_X = 22
+local CONTENT_X = 42
+local RIGHT_PAD = 10
+local SEG_COUNT = 24
+local SEG_GAP = 2
+local segAreaW = ROOT_W - CONTENT_X - RIGHT_PAD
 
-local rootCorner = Instance.new("UICorner")
-rootCorner.CornerRadius = UDim.new(0, 10)
-rootCorner.Parent = root
+local root = create("Frame", {
+	Name = "Root",
+	Size = UDim2.fromOffset(ROOT_W, ROOT_H),
+	Position = UDim2.new(0, 12, 0.5, 0),
+	AnchorPoint = Vector2.new(0, 0.5),
+	BackgroundColor3 = T.canvas,
+	BackgroundTransparency = 0.06,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	Visible = false,
+	Parent = screenGui,
+})
+corner(root, 4)
+stroke(root, T.border, 1, 0.2)
+local rootBrackets = brackets(root, T.accent, 7, 1)
 
-local accent = Instance.new("Frame")
-accent.Name = "Accent"
-accent.Size = UDim2.fromOffset(42, 16)
-accent.Position = UDim2.new(1, -42, 1, -16)
-accent.BackgroundColor3 = Color3.fromRGB(233, 225, 193)
-accent.BorderSizePixel = 0
-accent.ZIndex = 0
-accent.Parent = root
+-- Left accent rail.
+local rail = line(root, UDim2.fromOffset(2, ROOT_H - 16), UDim2.fromOffset(0, 8), T.white)
+gradient(rail, T.accentGlow, T.blood, 90)
 
-local accentCorner = Instance.new("UICorner")
-accentCorner.CornerRadius = UDim.new(0, 0)
-accentCorner.Parent = accent
+-- Sweeping scanline.
+local scan = line(root, UDim2.new(0, 40, 1, 0), UDim2.new(0, -40, 0, 0), T.accentGlow, 0.86)
+fadeEdges(gradient(scan, T.white, T.white, 0))
+scan.ZIndex = 4
 
-local PAD_X = 8
-local ICON_SIZE = 16
-local ICON_GAP = 8
-local CONTENT_X = PAD_X + ICON_SIZE + ICON_GAP
-local RIGHT_PAD = 8
-local ROOT_W = root.Size.X.Offset
+-- Reactor core: spinning outlined diamond around a pulsing solid diamond.
+local coreRing = create("Frame", {
+	Size = UDim2.fromOffset(20, 20),
+	Position = UDim2.fromOffset(CORE_X, ROOT_H / 2),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Rotation = 45,
+	BackgroundTransparency = 1,
+	Parent = root,
+})
+local coreRingStroke = stroke(coreRing, T.accentGlow, 1, 0.2)
+local core = diamond(root, 9, UDim2.fromOffset(CORE_X, ROOT_H / 2))
 
-local spinnerGlow = Instance.new("ImageLabel")
-spinnerGlow.Name = "SpinnerGlow"
-spinnerGlow.Size = UDim2.fromOffset(20, 20)
-spinnerGlow.Position = UDim2.fromOffset(PAD_X - 2, 11)
-spinnerGlow.BackgroundTransparency = 1
-spinnerGlow.Image = "rbxassetid://5028857084"
-spinnerGlow.ImageColor3 = Color3.fromRGB(0, 180, 255)
-spinnerGlow.ImageTransparency = 0.8
-spinnerGlow.ZIndex = 0
-spinnerGlow.Parent = root
+local title = label(root, "YUI // WEBHOOK", 11, T.text, FONT_HEAVY, {
+	Name = "Title",
+	Size = UDim2.fromOffset(segAreaW - 44, 13),
+	Position = UDim2.fromOffset(CONTENT_X, 6),
+})
 
-local spinner = Instance.new("ImageLabel")
-spinner.Name = "Spinner"
-spinner.Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE)
-spinner.Position = UDim2.fromOffset(PAD_X, 13)
-spinner.BackgroundTransparency = 1
-spinner.Image = "rbxassetid://6026663699"
-spinner.ImageColor3 = Color3.fromRGB(0, 180, 255)
-spinner.Parent = root
+local percent = label(root, "000%", 10, T.accentGlow, FONT_MONO, {
+	Name = "Percent",
+	Size = UDim2.fromOffset(44, 13),
+	Position = UDim2.fromOffset(ROOT_W - RIGHT_PAD - 44, 6),
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
 
-local title = Instance.new("TextLabel")
-title.Name = "Title"
-title.Size = UDim2.fromOffset(ROOT_W - CONTENT_X - RIGHT_PAD, 12)
-title.Position = UDim2.fromOffset(CONTENT_X, 5)
-title.BackgroundTransparency = 1
-title.Text = "YUI WEBHOOK"
-title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Font = Enum.Font.GothamBold
-title.TextSize = 11
-title.TextTruncate = Enum.TextTruncate.AtEnd
-title.Parent = root
+local status = label(root, "> STANDBY", 9, T.muted, FONT_MONO, {
+	Name = "Status",
+	Size = UDim2.fromOffset(segAreaW, 11),
+	Position = UDim2.fromOffset(CONTENT_X, 19),
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
 
-local status = Instance.new("TextLabel")
-status.Name = "Status"
-status.Size = UDim2.fromOffset(34, 10)
-status.Position = UDim2.fromOffset(CONTENT_X, 21)
-status.BackgroundTransparency = 1
-status.Text = "LOAD"
-status.TextColor3 = Color3.fromRGB(53, 221, 120)
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.Font = Enum.Font.GothamBold
-status.TextSize = 10
-status.Parent = root
+-- Segmented progress bar.
+local segHolder = create("Frame", {
+	Name = "Segments",
+	Size = UDim2.fromOffset(segAreaW, 4),
+	Position = UDim2.fromOffset(CONTENT_X, 33),
+	BackgroundTransparency = 1,
+	Parent = root,
+})
+create("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, SEG_GAP),
+	Parent = segHolder,
+})
+local segW = (segAreaW - (SEG_COUNT - 1) * SEG_GAP) / SEG_COUNT
+local segments = {}
+for i = 1, SEG_COUNT do
+	local seg = create("Frame", {
+		Size = UDim2.new(0, segW, 1, 0),
+		BackgroundColor3 = T.control,
+		BorderSizePixel = 0,
+		LayoutOrder = i,
+		Parent = segHolder,
+	})
+	corner(seg, 1)
+	segments[i] = seg
+end
 
-local percent = Instance.new("TextLabel")
-percent.Name = "Percent"
-percent.Size = UDim2.fromOffset(30, 10)
-percent.Position = UDim2.fromOffset(ROOT_W - RIGHT_PAD - 30, 21)
-percent.BackgroundTransparency = 1
-percent.Text = "0%"
-percent.TextColor3 = Color3.fromRGB(255, 255, 255)
-percent.TextXAlignment = Enum.TextXAlignment.Right
-percent.Font = Enum.Font.GothamMedium
-percent.TextSize = 10
-percent.Parent = root
+local litColor = T.accent
+local headColor = T.accentGlow
+local lastLit = -1
 
-local barX = CONTENT_X
-local barW = (ROOT_W - RIGHT_PAD) - barX
+local function renderSegments(v, force)
+	local lit = math.floor(math.clamp(v, 0, 1) * SEG_COUNT + 0.0001)
+	if lit == lastLit and not force then
+		return
+	end
+	lastLit = lit
+	for i, seg in ipairs(segments) do
+		if i < lit then
+			seg.BackgroundColor3 = litColor
+		elseif i == lit then
+			seg.BackgroundColor3 = headColor
+		else
+			seg.BackgroundColor3 = T.control
+		end
+	end
+end
 
-local barBg = Instance.new("Frame")
-barBg.Name = "BarBg"
-barBg.Size = UDim2.fromOffset(barW, 4)
-barBg.Position = UDim2.fromOffset(barX, 32)
-barBg.BackgroundColor3 = Color3.fromRGB(53, 60, 72)
-barBg.BorderSizePixel = 0
-barBg.Parent = root
-
-local barBgCorner = Instance.new("UICorner")
-barBgCorner.CornerRadius = UDim.new(1, 0)
-barBgCorner.Parent = barBg
-
-local bar = Instance.new("Frame")
-bar.Name = "Bar"
-bar.Size = UDim2.fromOffset(0, 4)
-bar.BackgroundColor3 = Color3.fromRGB(53, 221, 120)
-bar.BorderSizePixel = 0
-bar.Parent = barBg
-
-local barCorner = Instance.new("UICorner")
-barCorner.CornerRadius = UDim.new(1, 0)
-barCorner.Parent = bar
+local function setStatus(text, color)
+	status.TextColor3 = color or T.muted
+	decode(status, "> " .. text, 0.3)
+end
 
 -- =========================================================
--- CHOOSER UI
+-- CHOOSER (slim)
 -- =========================================================
-local chooserOverlay = Instance.new("Frame")
-chooserOverlay.Name = "ChooserOverlay"
-chooserOverlay.Size = UDim2.fromScale(1, 1)
-chooserOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-chooserOverlay.BackgroundTransparency = 0.35
-chooserOverlay.BorderSizePixel = 0
-chooserOverlay.Parent = screenGui
+local PANEL_W = 400
+local ROW_H = 62
+local ROW_GAP = 6
+local HEADER_H = 52
+local PANEL_H = HEADER_H + 4 + ROW_H * 2 + ROW_GAP + 28
 
-local chooserPanel = Instance.new("Frame")
-chooserPanel.Name = "ChooserPanel"
-chooserPanel.Size = UDim2.fromOffset(700, 236)
-chooserPanel.Position = UDim2.fromScale(0.5, 0.5)
-chooserPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-chooserPanel.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-chooserPanel.BorderSizePixel = 0
-chooserPanel.Parent = chooserOverlay
+local chooserOverlay = create("Frame", {
+	Name = "ChooserOverlay",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(4, 1, 2),
+	BackgroundTransparency = 0.35,
+	BorderSizePixel = 0,
+	Parent = screenGui,
+})
 
-local chooserScale = Instance.new("UIScale")
-chooserScale.Scale = 1
-chooserScale.Parent = chooserPanel
+local chooserHolder = create("Frame", {
+	Name = "ChooserHolder",
+	Size = UDim2.fromOffset(PANEL_W, PANEL_H),
+	Position = UDim2.fromScale(0.5, 0.5),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundTransparency = 1,
+	Parent = chooserOverlay,
+})
+local chooserScale = create("UIScale", { Scale = 1, Parent = chooserHolder })
 
-local chooserCorner = Instance.new("UICorner")
-chooserCorner.CornerRadius = UDim.new(0, 16)
-chooserCorner.Parent = chooserPanel
+local chooserPanel = create("Frame", {
+	Name = "ChooserPanel",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = T.canvas,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	Parent = chooserHolder,
+})
+corner(chooserPanel, 5)
+stroke(chooserPanel, T.border, 1, 0)
+brackets(chooserPanel, T.accent, 12, 2)
+local introScale = create("UIScale", { Scale = 0.96, Parent = chooserPanel })
 
-local chooserStroke = Instance.new("UIStroke")
-chooserStroke.Color = Color3.fromRGB(63, 72, 92)
-chooserStroke.Transparency = 0.4
-chooserStroke.Thickness = 1
-chooserStroke.Parent = chooserPanel
+-- Top glow strip.
+local topStrip = line(chooserPanel, UDim2.new(1, 0, 0, 1), UDim2.fromOffset(0, 0), T.accentGlow)
+fadeEdges(gradient(topStrip, T.white, T.white, 0))
 
-local chooserTitle = Instance.new("TextLabel")
-chooserTitle.Size = UDim2.new(1, -92, 0, 24)
-chooserTitle.Position = UDim2.fromOffset(16, 14)
-chooserTitle.BackgroundTransparency = 1
-chooserTitle.Text = "Select Lua Version"
-chooserTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-chooserTitle.TextXAlignment = Enum.TextXAlignment.Left
-chooserTitle.Font = Enum.Font.GothamBold
-chooserTitle.TextSize = 19
-chooserTitle.Parent = chooserPanel
+-- Scan band sweeping down the panel.
+local panelScan = line(chooserPanel, UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, -36), T.accentGlow, 0.93)
+fadeEdges(gradient(panelScan, T.white, T.white, 90))
+panelScan.ZIndex = 4
 
-local chooserDesc = Instance.new("TextLabel")
-chooserDesc.Size = UDim2.new(1, -92, 0, 16)
-chooserDesc.Position = UDim2.fromOffset(16, 36)
-chooserDesc.BackgroundTransparency = 1
-chooserDesc.Text = "Choose which loader version you want to use."
-chooserDesc.TextColor3 = Color3.fromRGB(170, 178, 192)
-chooserDesc.TextXAlignment = Enum.TextXAlignment.Left
-chooserDesc.Font = Enum.Font.Gotham
-chooserDesc.TextSize = 12
-chooserDesc.Parent = chooserPanel
+-- Header.
+diamond(chooserPanel, 10, UDim2.fromOffset(20, 18))
 
-local closeButton = Instance.new("TextButton")
-closeButton.Name = "CloseButton"
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -40, 0, 14)
-closeButton.BackgroundColor3 = Color3.fromRGB(28, 33, 45)
-closeButton.Text = "X"
-closeButton.TextColor3 = Color3.fromRGB(235, 235, 235)
-closeButton.Font = Enum.Font.GothamBold
-closeButton.TextSize = 14
-closeButton.AutoButtonColor = false
-closeButton.Parent = chooserPanel
+local chooserTitle = label(chooserPanel, "SELECT BUILD", 13, T.text, FONT_HEAVY, {
+	Size = UDim2.new(1, -140, 0, 16),
+	Position = UDim2.fromOffset(34, 10),
+})
 
-local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(1, 0)
-closeCorner.Parent = closeButton
+local chooserTag = label(chooserPanel, "YUI//LOADER", 9, T.faint, FONT_MONO, {
+	Size = UDim2.fromOffset(80, 16),
+	Position = UDim2.new(1, -116, 0, 10),
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
 
-local closeStroke = Instance.new("UIStroke")
-closeStroke.Color = Color3.fromRGB(78, 86, 104)
-closeStroke.Transparency = 0.45
-closeStroke.Thickness = 1
-closeStroke.Parent = closeButton
+local chooserDesc = label(chooserPanel, "", 9, T.muted, FONT_MONO, {
+	Size = UDim2.new(1, -48, 0, 12),
+	Position = UDim2.fromOffset(34, 29),
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
 
-local cardsHolder = Instance.new("Frame")
-cardsHolder.Name = "CardsHolder"
-cardsHolder.Size = UDim2.new(1, -32, 1, -70)
-cardsHolder.Position = UDim2.fromOffset(16, 56)
-cardsHolder.BackgroundTransparency = 1
-cardsHolder.Parent = chooserPanel
+local closeButton = create("TextButton", {
+	Name = "CloseButton",
+	Size = UDim2.fromOffset(22, 22),
+	Position = UDim2.new(1, -32, 0, 7),
+	BackgroundColor3 = T.surface,
+	Text = "×",
+	TextColor3 = T.muted,
+	Font = FONT_BOLD,
+	TextSize = 15,
+	AutoButtonColor = false,
+	Parent = chooserPanel,
+})
+corner(closeButton, 3)
+local closeStroke = stroke(closeButton, T.border, 1, 0)
 
-local listLayout = Instance.new("UIListLayout")
-listLayout.FillDirection = Enum.FillDirection.Horizontal
-listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-listLayout.Padding = UDim.new(0, 12)
-listLayout.Parent = cardsHolder
+local divider = line(chooserPanel, UDim2.new(1, -24, 0, 1), UDim2.fromOffset(12, HEADER_H - 4), T.borderStrong)
+fadeEdges(gradient(divider, T.white, T.white, 0))
 
-local function createVersionCard(data)
-    local card = Instance.new("TextButton")
-    card.Name = data.Name
-    card.Size = UDim2.fromOffset(320, 136)
-    card.BackgroundColor3 = Color3.fromRGB(25, 29, 40)
-    card.AutoButtonColor = false
-    card.Text = ""
-    card.Parent = cardsHolder
+local rowsHolder = create("Frame", {
+	Name = "Rows",
+	Size = UDim2.new(1, -24, 0, ROW_H * 2 + ROW_GAP),
+	Position = UDim2.fromOffset(12, HEADER_H + 4),
+	BackgroundTransparency = 1,
+	Parent = chooserPanel,
+})
+create("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, ROW_GAP),
+	Parent = rowsHolder,
+})
 
-    local cardCorner = Instance.new("UICorner")
-    cardCorner.CornerRadius = UDim.new(0, 14)
-    cardCorner.Parent = card
+label(chooserPanel, "SYS.READY  ·  PLACE " .. tostring(ALLOWED_PLACE_ID) .. "  ·  CLICK A BUILD TO INIT", 8, T.faint, FONT_MONO, {
+	Size = UDim2.new(1, -24, 0, 12),
+	Position = UDim2.new(0, 12, 1, -18),
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
 
-    local cardStroke = Instance.new("UIStroke")
-    cardStroke.Color = Color3.fromRGB(70, 78, 96)
-    cardStroke.Transparency = 0.58
-    cardStroke.Thickness = 1
-    cardStroke.Parent = card
+local function createVersionRow(data)
+	local restStroke = data.Recommended and T.borderStrong or T.border
+	local restRail = data.Recommended and T.accent or T.border
+	local restIndex = data.Recommended and T.accentGlow or T.faint
 
-    local badgesWrap = Instance.new("Frame")
-    badgesWrap.Name = "BadgesWrap"
-    badgesWrap.Size = UDim2.new(1, -28, 0, 20)
-    badgesWrap.Position = UDim2.fromOffset(14, 10)
-    badgesWrap.BackgroundTransparency = 1
-    badgesWrap.Parent = card
+	local row = create("TextButton", {
+		Name = data.Name,
+		Size = UDim2.new(1, 0, 0, ROW_H),
+		BackgroundColor3 = T.surface,
+		AutoButtonColor = false,
+		Text = "",
+		LayoutOrder = data.Order or 0,
+		ClipsDescendants = true,
+		Parent = rowsHolder,
+	})
+	corner(row, 4)
+	local rowStroke = stroke(row, restStroke, 1, 0)
 
-    local badgesLayout = Instance.new("UIListLayout")
-    badgesLayout.FillDirection = Enum.FillDirection.Horizontal
-    badgesLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-    badgesLayout.Padding = UDim.new(0, 6)
-    badgesLayout.Parent = badgesWrap
+	local rowRail = line(row, UDim2.fromOffset(2, ROW_H - 20), UDim2.fromOffset(0, 10), restRail)
 
-    local statusBadge = Instance.new("TextLabel")
-    statusBadge.Name = "StatusBadge"
-    statusBadge.AutomaticSize = Enum.AutomaticSize.X
-    statusBadge.Size = UDim2.fromOffset(0, 20)
-    statusBadge.BackgroundColor3 = data.AccentColor
-    statusBadge.BackgroundTransparency = 0.1
-    statusBadge.Text = "  " .. data.BadgeText .. "  "
-    statusBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
-    statusBadge.Font = Enum.Font.GothamBold
-    statusBadge.TextSize = 10
-    statusBadge.Parent = badgesWrap
+	local index = label(row, data.Index, 18, restIndex, FONT_MONO, {
+		Size = UDim2.fromOffset(30, 22),
+		Position = UDim2.fromOffset(10, 8),
+	})
 
-    local statusBadgeCorner = Instance.new("UICorner")
-    statusBadgeCorner.CornerRadius = UDim.new(1, 0)
-    statusBadgeCorner.Parent = statusBadge
+	local rowTitle = label(row, data.Title, 12, T.text, FONT_HEAVY, {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 15),
+		Position = UDim2.fromOffset(44, 9),
+	})
 
-    local dateBadge = Instance.new("TextLabel")
-    dateBadge.Name = "DateBadge"
-    dateBadge.AutomaticSize = Enum.AutomaticSize.X
-    dateBadge.Size = UDim2.fromOffset(0, 20)
-    dateBadge.BackgroundColor3 = Color3.fromRGB(36, 41, 55)
-    dateBadge.Text = "  Updated " .. data.LastUpdate .. "  "
-    dateBadge.TextColor3 = Color3.fromRGB(214, 220, 230)
-    dateBadge.Font = Enum.Font.GothamMedium
-    dateBadge.TextSize = 10
-    dateBadge.Parent = badgesWrap
+	local tags = create("Frame", {
+		Size = UDim2.fromOffset(120, 15),
+		Position = UDim2.fromOffset(130, 9),
+		BackgroundTransparency = 1,
+		Parent = row,
+	})
+	create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 4),
+		Parent = tags,
+	})
+	-- Keep the tags right after the title text.
+	local function placeTags()
+		tags.Position = UDim2.fromOffset(44 + rowTitle.AbsoluteSize.X + 8, 9)
+	end
+	rowTitle:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeTags)
+	task.defer(placeTags)
 
-    local dateBadgeCorner = Instance.new("UICorner")
-    dateBadgeCorner.CornerRadius = UDim.new(1, 0)
-    dateBadgeCorner.Parent = dateBadge
+	tag(tags, data.BadgeText, T.success, 1)
+	if data.Recommended then
+		tag(tags, "REC", T.accentGlow, 2)
+	end
 
-    local nameLabel = Instance.new("TextLabel")
-    nameLabel.Size = UDim2.new(1, -28, 0, 22)
-    nameLabel.Position = UDim2.fromOffset(14, 38)
-    nameLabel.BackgroundTransparency = 1
-    nameLabel.Text = data.Title
-    nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-    nameLabel.Font = Enum.Font.GothamBold
-    nameLabel.TextSize = 16
-    nameLabel.Parent = card
+	label(row, "UPD " .. data.LastUpdate, 9, T.faint, FONT_MONO, {
+		Size = UDim2.fromOffset(90, 15),
+		Position = UDim2.new(1, -116, 0, 9),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
 
-    local noteTitle = Instance.new("TextLabel")
-    noteTitle.Size = UDim2.new(1, -28, 0, 14)
-    noteTitle.Position = UDim2.fromOffset(14, 62)
-    noteTitle.BackgroundTransparency = 1
-    noteTitle.Text = "Description Notes"
-    noteTitle.TextColor3 = Color3.fromRGB(136, 144, 160)
-    noteTitle.TextXAlignment = Enum.TextXAlignment.Left
-    noteTitle.Font = Enum.Font.GothamBold
-    noteTitle.TextSize = 10
-    noteTitle.Parent = card
+	label(row, data.Note, 10, T.muted, FONT_REGULAR, {
+		Size = UDim2.new(1, -74, 0, 26),
+		Position = UDim2.fromOffset(44, 27),
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
 
-    local noteLabel = Instance.new("TextLabel")
-    noteLabel.Size = UDim2.new(1, -28, 0, 42)
-    noteLabel.Position = UDim2.fromOffset(14, 80)
-    noteLabel.BackgroundTransparency = 1
-    noteLabel.Text = data.Note
-    noteLabel.TextColor3 = Color3.fromRGB(228, 231, 236)
-    noteLabel.TextWrapped = true
-    noteLabel.TextYAlignment = Enum.TextYAlignment.Top
-    noteLabel.TextXAlignment = Enum.TextXAlignment.Left
-    noteLabel.Font = Enum.Font.Gotham
-    noteLabel.TextSize = 12
-    noteLabel.Parent = card
+	local arrow = label(row, ">", 13, T.faint, FONT_MONO, {
+		Size = UDim2.fromOffset(16, 16),
+		Position = UDim2.new(1, -24, 0.5, -8),
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
 
-    local scale = Instance.new("UIScale")
-    scale.Scale = 1
-    scale.Parent = card
+	row.MouseEnter:Connect(function()
+		tween(row, 0.14, { BackgroundColor3 = T.surfaceHover })
+		tween(rowStroke, 0.14, { Color = T.accent })
+		tween(rowRail, 0.14, { BackgroundColor3 = T.accentGlow, Size = UDim2.fromOffset(2, ROW_H - 8), Position = UDim2.fromOffset(0, 4) })
+		tween(index, 0.14, { TextColor3 = T.accentGlow })
+		tween(arrow, 0.14, { TextColor3 = T.accentGlow, Position = UDim2.new(1, -20, 0.5, -8) })
+	end)
+	row.MouseLeave:Connect(function()
+		tween(row, 0.14, { BackgroundColor3 = T.surface })
+		tween(rowStroke, 0.14, { Color = restStroke })
+		tween(rowRail, 0.14, { BackgroundColor3 = restRail, Size = UDim2.fromOffset(2, ROW_H - 20), Position = UDim2.fromOffset(0, 10) })
+		tween(index, 0.14, { TextColor3 = restIndex })
+		tween(arrow, 0.14, { TextColor3 = T.faint, Position = UDim2.new(1, -24, 0.5, -8) })
+	end)
 
-    local hoverIn = TweenService:Create(scale, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {Scale = 1.015})
-    local hoverOut = TweenService:Create(scale, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {Scale = 1})
-    local bgIn = TweenService:Create(card, TweenInfo.new(0.16), {BackgroundColor3 = Color3.fromRGB(30, 35, 48)})
-    local bgOut = TweenService:Create(card, TweenInfo.new(0.16), {BackgroundColor3 = Color3.fromRGB(25, 29, 40)})
-    local strokeIn = TweenService:Create(cardStroke, TweenInfo.new(0.16), {
-        Transparency = 0.18,
-        Color = data.AccentColor
-    })
-    local strokeOut = TweenService:Create(cardStroke, TweenInfo.new(0.16), {
-        Transparency = 0.58,
-        Color = Color3.fromRGB(70, 78, 96)
-    })
-
-    card.MouseEnter:Connect(function()
-        hoverIn:Play()
-        bgIn:Play()
-        strokeIn:Play()
-    end)
-
-    card.MouseLeave:Connect(function()
-        hoverOut:Play()
-        bgOut:Play()
-        strokeOut:Play()
-    end)
-
-    return card
+	return row
 end
 
 local selectedUrl = nil
+local selectedKey = nil
 local hasSelected = false
 local isClosed = false
 
 local function updateChooserScale()
-    local vp = camera.ViewportSize
-    local scaleX = vp.X / 760
-    local scaleY = vp.Y / 340
-    local scale = math.min(scaleX, scaleY)
-    scale = math.clamp(scale, 0.62, 1)
-    chooserScale.Scale = scale
+	local vp = camera.ViewportSize
+	local scale = math.min(vp.X / (PANEL_W + 40), vp.Y / (PANEL_H + 40))
+	chooserScale.Scale = math.clamp(scale, 0.6, 1.15)
 end
 
 updateChooserScale()
+local viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateChooserScale)
 
-camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-    updateChooserScale()
-end)
+local panelScanTween = loop(panelScan, 2.6, { Position = UDim2.new(0, 0, 1, 0) })
+
+local function stopChooserAnimations()
+	if panelScanTween then panelScanTween:Cancel() end
+	if viewportConnection then viewportConnection:Disconnect() end
+end
 
 local function closeChooserAndExit()
-    if isClosed then
-        return
-    end
-    isClosed = true
-    screenGui:Destroy()
+	if isClosed then
+		return
+	end
+	isClosed = true
+	stopChooserAnimations()
+	screenGui:Destroy()
 end
 
 local function closeChooserForLoading()
-    local fade = {
-        TweenService:Create(chooserOverlay, TweenInfo.new(0.2), {BackgroundTransparency = 1}),
-        TweenService:Create(chooserPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-            BackgroundTransparency = 1,
-            Size = UDim2.fromOffset(684, 228)
-        })
-    }
-
-    for _, t in ipairs(fade) do
-        t:Play()
-    end
-
-    fade[2].Completed:Wait()
-    if chooserOverlay and chooserOverlay.Parent then
-        chooserOverlay:Destroy()
-    end
+	stopChooserAnimations()
+	tween(introScale, 0.18, { Scale = 0.97 })
+	fadeOut(chooserOverlay, 0.18)
+	if chooserOverlay and chooserOverlay.Parent then
+		chooserOverlay:Destroy()
+	end
 end
 
-local newCard = createVersionCard({
-    Name = "NewVersionCard",
-    Title = "NEW VERSION",
-    BadgeText = "STABLE",
-    AccentColor = Color3.fromRGB(80, 190, 120),
-    Note = "Notes : Sudah Stable diuji disemua RF > 24h",
-    LastUpdate = "01 Aug 2026",
+local newRow = createVersionRow({
+	Name = "NewVersionRow",
+	Order = 1,
+	Index = "01",
+	Title = "NEW BUILD",
+	BadgeText = "STABLE",
+	Recommended = true,
+	Note = "Notes : Sudah Stable diuji disemua RF > 24h",
+	LastUpdate = "01.08.26",
 })
 
-local oldCard = createVersionCard({
-    Name = "OldVersionCard",
-    Title = "OLD VERSION",
-    BadgeText = "STABLE",
-    AccentColor = Color3.fromRGB(80, 190, 120),
-    Note = "Issue : Stable namun sudah tidak ada update, dan cepat atau lambat akan mati.",
-    LastUpdate = "24 Jun 2026",
+local oldRow = createVersionRow({
+	Name = "OldVersionRow",
+	Order = 2,
+	Index = "02",
+	Title = "OLD BUILD",
+	BadgeText = "STABLE",
+	Note = "Issue : Stable namun sudah tidak ada update, dan cepat atau lambat akan mati.",
+	LastUpdate = "24.06.26",
 })
 
-local function selectVersion(url)
-    if hasSelected or isClosed then
-        return
-    end
+-- Auto-select drain line along the bottom of the NEW row.
+local autoFill = line(newRow, UDim2.new(1, 0, 0, 2), UDim2.new(0, 0, 1, -2), T.white)
+gradient(autoFill, T.accent, T.accentGlow, 0)
+local autoFillTween = TweenService:Create(
+	autoFill,
+	TweenInfo.new(AUTO_SELECT_SECONDS, Enum.EasingStyle.Linear),
+	{ Size = UDim2.new(0, 0, 0, 2) }
+)
+autoFillTween:Play()
 
-    hasSelected = true
-    selectedUrl = url
-    closeChooserForLoading()
-    root.Visible = true
+local function selectVersion(key)
+	if hasSelected or isClosed then
+		return
+	end
+
+	hasSelected = true
+	selectedKey = key
+	selectedUrl = VERSION_URLS[key]
+	autoFillTween:Cancel()
+	closeChooserForLoading()
+	root.Visible = true
 end
 
-newCard.MouseButton1Click:Connect(function()
-    selectVersion(VERSION_URLS.NEW)
+newRow.MouseButton1Click:Connect(function()
+	selectVersion("NEW")
 end)
 
-oldCard.MouseButton1Click:Connect(function()
-    selectVersion(VERSION_URLS.OLD)
+oldRow.MouseButton1Click:Connect(function()
+	selectVersion("OLD")
 end)
-
-local closeHoverIn = TweenService:Create(closeButton, TweenInfo.new(0.15), {
-    BackgroundColor3 = Color3.fromRGB(40, 46, 62)
-})
-
-local closeHoverOut = TweenService:Create(closeButton, TweenInfo.new(0.15), {
-    BackgroundColor3 = Color3.fromRGB(28, 33, 45)
-})
 
 closeButton.MouseEnter:Connect(function()
-    closeHoverIn:Play()
+	tween(closeButton, 0.14, { BackgroundColor3 = T.accentSoft, TextColor3 = T.accentGlow })
+	tween(closeStroke, 0.14, { Color = T.accent })
 end)
 
 closeButton.MouseLeave:Connect(function()
-    closeHoverOut:Play()
+	tween(closeButton, 0.14, { BackgroundColor3 = T.surface, TextColor3 = T.muted })
+	tween(closeStroke, 0.14, { Color = T.border })
 end)
 
 closeButton.MouseButton1Click:Connect(function()
-    closeChooserAndExit()
+	closeChooserAndExit()
 end)
 
-local chooserIntroTween = TweenService:Create(
-    chooserPanel,
-    TweenInfo.new(0.18, Enum.EasingStyle.Quad),
-    {Size = UDim2.fromOffset(716, 244)}
-)
-chooserIntroTween:Play()
+-- Intro.
+tween(introScale, 0.26, { Scale = 1 }, Enum.EasingStyle.Back)
+decode(chooserTitle, "SELECT BUILD", 0.45)
+decode(chooserTag, "YUI//LOADER", 0.5)
 
 -- =========================================================
--- AUTO-SELECT COUNTDOWN (teks digabung ke chooserDesc)
+-- AUTO-SELECT COUNTDOWN
 -- =========================================================
-local AUTO_SELECT_SECONDS = 6
-local BASE_DESC_TEXT = "Choose which loader version you want to use."
-
 local function setDescCountdown(sec)
-    chooserDesc.Text = BASE_DESC_TEXT .. string.format(" (Auto start NEW in %ds)", sec)
+	chooserDesc.Text = string.format("> AUTO-INIT NEW BUILD IN %02ds", sec)
 end
 
 setDescCountdown(AUTO_SELECT_SECONDS)
 
 task.spawn(function()
-    local startTime = tick()
-    local remaining = AUTO_SELECT_SECONDS
+	local startTime = tick()
+	local remaining = AUTO_SELECT_SECONDS
 
-    while remaining > 0 do
-        if hasSelected or isClosed then
-            return
-        end
+	while remaining > 0 do
+		if hasSelected or isClosed then
+			return
+		end
 
-        local elapsed = tick() - startTime
-        remaining = math.max(0, AUTO_SELECT_SECONDS - math.floor(elapsed))
+		local elapsed = tick() - startTime
+		remaining = math.max(0, AUTO_SELECT_SECONDS - math.floor(elapsed))
 
-        if chooserDesc and chooserDesc.Parent then
-            setDescCountdown(remaining)
-        end
+		if chooserDesc and chooserDesc.Parent then
+			setDescCountdown(remaining)
+		end
 
-        task.wait(0.1)
-    end
+		task.wait(0.1)
+	end
 
-    if not hasSelected and not isClosed then
-        if chooserDesc and chooserDesc.Parent then
-            chooserDesc.Text = BASE_DESC_TEXT .. " (Auto-selecting NEW version...)"
-        end
-        selectVersion(VERSION_URLS.NEW)
-    end
+	if not hasSelected and not isClosed then
+		if chooserDesc and chooserDesc.Parent then
+			chooserDesc.Text = "> AUTO-SELECTING NEW BUILD..."
+		end
+		selectVersion("NEW")
+	end
 end)
 
 -- =========================================================
--- ERROR POPUP
+-- ERROR POPUP (slim)
 -- =========================================================
 local function showErrorPopup(code)
-    code = tostring(code or "UNKNOWN")
+	code = tostring(code or "UNKNOWN")
 
-    local overlay = Instance.new("Frame")
-    overlay.Name = "ErrorOverlay"
-    overlay.Size = UDim2.fromScale(1, 1)
-    overlay.Position = UDim2.fromScale(0, 0)
-    overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    overlay.BackgroundTransparency = 0.35
-    overlay.BorderSizePixel = 0
-    overlay.Parent = screenGui
+	local overlay = create("Frame", {
+		Name = "ErrorOverlay",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(4, 1, 2),
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		Parent = screenGui,
+	})
 
-    local modal = Instance.new("Frame")
-    modal.Name = "Modal"
-    modal.Size = UDim2.fromOffset(380, 150)
-    modal.Position = UDim2.fromScale(0.5, 0.5)
-    modal.AnchorPoint = Vector2.new(0.5, 0.5)
-    modal.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
-    modal.BorderSizePixel = 0
-    modal.Parent = overlay
+	local modal = create("Frame", {
+		Name = "Modal",
+		Size = UDim2.fromOffset(320, 146),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = T.canvas,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Parent = overlay,
+	})
+	corner(modal, 5)
+	stroke(modal, T.border, 1, 0)
+	brackets(modal, T.danger, 12, 2)
+	local modalScale = create("UIScale", { Scale = 0.95, Parent = modal })
 
-    local modalCorner = Instance.new("UICorner")
-    modalCorner.CornerRadius = UDim.new(0, 12)
-    modalCorner.Parent = modal
+	local strip = line(modal, UDim2.new(1, 0, 0, 1), UDim2.fromOffset(0, 0), T.danger)
+	fadeEdges(gradient(strip, T.white, T.white, 0))
 
-    local modalStroke = Instance.new("UIStroke")
-    modalStroke.Color = Color3.fromRGB(255, 90, 90)
-    modalStroke.Transparency = 0.25
-    modalStroke.Thickness = 1
-    modalStroke.Parent = modal
+	local warnMark = create("Frame", {
+		Size = UDim2.fromOffset(13, 13),
+		Position = UDim2.fromOffset(20, 20),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Rotation = 45,
+		BackgroundColor3 = T.danger,
+		BorderSizePixel = 0,
+		Parent = modal,
+	})
+	corner(warnMark, 2)
+	label(warnMark, "!", 10, T.canvas, FONT_HEAVY, {
+		Size = UDim2.fromScale(1, 1),
+		Rotation = -45,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
 
-    local titleLabel = Instance.new("TextLabel")
-    titleLabel.Size = UDim2.new(1, -24, 0, 26)
-    titleLabel.Position = UDim2.fromOffset(12, 12)
-    titleLabel.BackgroundTransparency = 1
-    titleLabel.Text = "Kode Error {" .. code .. "}"
-    titleLabel.TextColor3 = Color3.fromRGB(255, 95, 95)
-    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-    titleLabel.Font = Enum.Font.GothamBold
-    titleLabel.TextSize = 18
-    titleLabel.Parent = modal
+	local errTitle = label(modal, "", 13, T.danger, FONT_HEAVY, {
+		Size = UDim2.new(1, -60, 0, 16),
+		Position = UDim2.fromOffset(36, 12),
+	})
+	decode(errTitle, "KODE ERROR {" .. code .. "}", 0.4)
 
-    local msgLabel = Instance.new("TextLabel")
-    msgLabel.Size = UDim2.new(1, -24, 1, -62)
-    msgLabel.Position = UDim2.fromOffset(12, 42)
-    msgLabel.BackgroundTransparency = 1
-    msgLabel.Text = "Mohon maaf saya saat ini koneksi kamu bermasalah atau server lisensi tidak dapat terhubung.. silahkan ulangi atau tanya admin di whatsapp"
-    msgLabel.TextColor3 = Color3.fromRGB(235, 235, 235)
-    msgLabel.TextXAlignment = Enum.TextXAlignment.Left
-    msgLabel.TextYAlignment = Enum.TextYAlignment.Top
-    msgLabel.Font = Enum.Font.Gotham
-    msgLabel.TextSize = 14
-    msgLabel.TextWrapped = true
-    msgLabel.Parent = modal
+	label(modal, "> SYS.FAULT  ·  LOAD ABORTED", 9, T.faint, FONT_MONO, {
+		Size = UDim2.new(1, -60, 0, 11),
+		Position = UDim2.fromOffset(36, 29),
+	})
 
-    local okButton = Instance.new("TextButton")
-    okButton.Size = UDim2.fromOffset(92, 30)
-    okButton.Position = UDim2.new(1, -104, 1, -42)
-    okButton.BackgroundColor3 = Color3.fromRGB(255, 90, 90)
-    okButton.Text = "Tutup"
-    okButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-    okButton.Font = Enum.Font.GothamBold
-    okButton.TextSize = 14
-    okButton.AutoButtonColor = true
-    okButton.Parent = modal
+	line(modal, UDim2.new(1, -24, 0, 1), UDim2.fromOffset(12, 46), T.border)
 
-    local okCorner = Instance.new("UICorner")
-    okCorner.CornerRadius = UDim.new(0, 8)
-    okCorner.Parent = okButton
+	label(modal, "Mohon maaf saya saat ini koneksi kamu bermasalah atau server lisensi tidak dapat terhubung.. silahkan ulangi atau tanya admin di whatsapp", 11, T.text, FONT_REGULAR, {
+		Size = UDim2.new(1, -24, 0, 46),
+		Position = UDim2.fromOffset(12, 54),
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
 
-    okButton.MouseButton1Click:Connect(function()
-        overlay:Destroy()
-    end)
+	local okButton = create("TextButton", {
+		Size = UDim2.fromOffset(84, 24),
+		Position = UDim2.new(1, -96, 1, -34),
+		BackgroundColor3 = T.accentSoft,
+		Text = "TUTUP",
+		TextColor3 = T.accentGlow,
+		Font = FONT_MONO,
+		TextSize = 11,
+		AutoButtonColor = false,
+		Parent = modal,
+	})
+	corner(okButton, 3)
+	local okStroke = stroke(okButton, T.accent, 1, 0)
 
-    local popupTween = TweenService:Create(modal, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-        Size = UDim2.fromOffset(390, 156)
-    })
-    popupTween:Play()
+	okButton.MouseEnter:Connect(function()
+		tween(okButton, 0.14, { BackgroundColor3 = T.accent, TextColor3 = T.white })
+		tween(okStroke, 0.14, { Color = T.accentGlow })
+	end)
+	okButton.MouseLeave:Connect(function()
+		tween(okButton, 0.14, { BackgroundColor3 = T.accentSoft, TextColor3 = T.accentGlow })
+		tween(okStroke, 0.14, { Color = T.accent })
+	end)
+	okButton.MouseButton1Click:Connect(function()
+		overlay:Destroy()
+	end)
+
+	tween(modalScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
 end
 
 local function extractHttpCode(err)
-    if typeof(err) ~= "string" then
-        return "UNKNOWN"
-    end
+	if typeof(err) ~= "string" then
+		return "UNKNOWN"
+	end
 
-    local code = err:match("(%d%d%d)")
-    if code then
-        return code
-    end
+	local code = err:match("(%d%d%d)")
+	if code then
+		return code
+	end
 
-    if err:find("ConnectFail") or err:find("Timedout") or err:find("Timeout") or err:find("SslConnectFail") then
-        return "CONNECTION"
-    end
+	if err:find("ConnectFail") or err:find("Timedout") or err:find("Timeout") or err:find("SslConnectFail") then
+		return "CONNECTION"
+	end
 
-    return "UNKNOWN"
-end
-
-local function hideLoader()
-    local fadeTweens = {
-        TweenService:Create(root, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-        TweenService:Create(accent, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-        TweenService:Create(spinner, TweenInfo.new(0.25), {ImageTransparency = 1}),
-        TweenService:Create(spinnerGlow, TweenInfo.new(0.25), {ImageTransparency = 1}),
-        TweenService:Create(title, TweenInfo.new(0.25), {TextTransparency = 1}),
-        TweenService:Create(status, TweenInfo.new(0.25), {TextTransparency = 1}),
-        TweenService:Create(percent, TweenInfo.new(0.25), {TextTransparency = 1}),
-        TweenService:Create(barBg, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-        TweenService:Create(bar, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-    }
-
-    for _, tween in ipairs(fadeTweens) do
-        tween:Play()
-    end
-
-    fadeTweens[1].Completed:Wait()
-    root.Visible = false
+	return "UNKNOWN"
 end
 
 -- =========================================================
--- ANIMATION
+-- LOADER ANIMATION
 -- =========================================================
-local spinTween = TweenService:Create(
-    spinner,
-    TweenInfo.new(0.85, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
-    {Rotation = 360}
-)
+local hudTweens = {}
 
-local pulseTween = TweenService:Create(
-    spinnerGlow,
-    TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-    {ImageTransparency = 0.9}
-)
+local function startHudAnimations()
+	hudTweens[#hudTweens + 1] = loop(coreRing, 1.2, { Rotation = 405 })
+	hudTweens[#hudTweens + 1] = loop(scan, 1.6, { Position = UDim2.new(1, 0, 0, 0) })
+	local pulse = TweenService:Create(
+		core,
+		TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Size = UDim2.fromOffset(6, 6) }
+	)
+	pulse:Play()
+	hudTweens[#hudTweens + 1] = pulse
+end
+
+local function stopHudAnimations()
+	for _, t in ipairs(hudTweens) do
+		t:Cancel()
+	end
+	table.clear(hudTweens)
+end
+
+-- Recolors the whole HUD (used for ONLINE / FAULT states).
+local function setHudColor(color)
+	litColor = color
+	headColor = color
+	coreRingStroke.Color = color
+	percent.TextColor3 = color
+	for _, p in ipairs(rootBrackets) do
+		p.BackgroundColor3 = color
+	end
+	rail.BackgroundColor3 = color
+	core.BackgroundColor3 = color
+	scan.BackgroundColor3 = color
+	renderSegments(lastLit / SEG_COUNT, true)
+end
 
 local isDone = false
 local hasError = false
 
 local function updateProgress(v)
-    v = math.clamp(v, 0, 1)
-    bar.Size = UDim2.fromOffset(math.floor(barW * v), 4)
-    percent.Text = string.format("%d%%", math.floor(v * 100))
+	v = math.clamp(v, 0, 1)
+	renderSegments(v)
+	percent.Text = string.format("%03d%%", math.floor(v * 100))
 end
 
 task.spawn(function()
-    local displayed = 0
+	local displayed = 0
 
-    while not hasSelected and not isClosed do
-        task.wait()
-    end
+	while not hasSelected and not isClosed do
+		task.wait()
+	end
 
-    if isClosed then
-        return
-    end
+	if isClosed then
+		return
+	end
 
-    spinTween:Play()
-    pulseTween:Play()
+	decode(title, "YUI // WEBHOOK", 0.4)
+	startHudAnimations()
 
-    while not isDone and not isClosed do
-        local target = 0.94
-        displayed = displayed + (target - displayed) * 0.04
-        updateProgress(displayed)
-        task.wait()
-    end
+	while not isDone and not isClosed do
+		local target = 0.94
+		displayed = displayed + (target - displayed) * 0.04
+		updateProgress(displayed)
+		task.wait()
+	end
 
-    if not hasError and not isClosed then
-        local tween = TweenService:Create(
-            bar,
-            TweenInfo.new(0.25, Enum.EasingStyle.Quad),
-            {Size = UDim2.fromOffset(barW, 4)}
-        )
-        tween:Play()
-        percent.Text = "100%"
-        tween.Completed:Wait()
-    end
+	if not hasError and not isClosed then
+		setStatus("ONLINE  ·  " .. tostring(selectedKey or "NEW") .. " BUILD", T.success)
+		updateProgress(1)
+		setHudColor(T.success)
+	end
 end)
 
 -- =========================================================
 -- MAIN EXECUTION
 -- =========================================================
 task.spawn(function()
-    while not selectedUrl and not isClosed do
-        task.wait()
-    end
+	while not selectedUrl and not isClosed do
+		task.wait()
+	end
 
-    if isClosed or not selectedUrl then
-        return
-    end
+	if isClosed or not selectedUrl then
+		return
+	end
 
-    local success, err = pcall(function()
-        local source = game:HttpGet(selectedUrl)
-        local chunk = loadstring(source)
+	setStatus("LINKING " .. tostring(selectedKey) .. " BUILD", T.muted)
 
-        if not chunk then
-            error("LOADSTRING_FAILED")
-        end
+	local success, err = pcall(function()
+		local source = game:HttpGet(selectedUrl)
 
-        local baseEnv = getfenv(chunk)
-        local customEnv = setmetatable({
-            yui_license_monitor = yui_license_monitor
-        }, {
-            __index = baseEnv
-        })
+		setStatus("COMPILING", T.muted)
+		local chunk = loadstring(source)
 
-        setfenv(chunk, customEnv)
-        chunk()
-    end)
+		if not chunk then
+			error("LOADSTRING_FAILED")
+		end
 
-    if not success then
-        hasError = true
+		local baseEnv = getfenv(chunk)
+		local customEnv = setmetatable({
+			yui_license_monitor = yui_license_monitor
+		}, {
+			__index = baseEnv
+		})
 
-        local code = extractHttpCode(err)
+		setfenv(chunk, customEnv)
+		setStatus("EXECUTING", T.accentGlow)
+		chunk()
+	end)
 
-        status.Text = "ERROR"
-        status.TextColor3 = Color3.fromRGB(255, 90, 90)
-        bar.BackgroundColor3 = Color3.fromRGB(255, 90, 90)
-        spinner.ImageColor3 = Color3.fromRGB(255, 90, 90)
-        spinnerGlow.ImageColor3 = Color3.fromRGB(255, 90, 90)
+	if not success then
+		hasError = true
 
-        warn("[YUI Loader] Error:", err)
+		local code = extractHttpCode(err)
 
-        task.wait(0.8)
-        isDone = true
-        spinTween:Cancel()
-        pulseTween:Cancel()
-        hideLoader()
-        showErrorPopup(code)
-        return
-    end
+		setStatus("FAULT  ·  " .. code, T.danger)
+		setHudColor(T.danger)
 
-    isDone = true
-    task.wait(0.45)
+		warn("[YUI Loader] Error:", err)
 
-    spinTween:Cancel()
-    pulseTween:Cancel()
+		task.wait(0.8)
+		isDone = true
+		stopHudAnimations()
+		fadeOut(root, 0.25)
+		root.Visible = false
+		showErrorPopup(code)
+		return
+	end
 
-    local fadeTweens = {
-        TweenService:Create(root, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-        TweenService:Create(accent, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-        TweenService:Create(spinner, TweenInfo.new(0.25), {ImageTransparency = 1}),
-        TweenService:Create(spinnerGlow, TweenInfo.new(0.25), {ImageTransparency = 1}),
-        TweenService:Create(title, TweenInfo.new(0.25), {TextTransparency = 1}),
-        TweenService:Create(status, TweenInfo.new(0.25), {TextTransparency = 1}),
-        TweenService:Create(percent, TweenInfo.new(0.25), {TextTransparency = 1}),
-        TweenService:Create(barBg, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-        TweenService:Create(bar, TweenInfo.new(0.25), {BackgroundTransparency = 1}),
-    }
+	isDone = true
+	task.wait(0.6)
 
-    for _, tween in ipairs(fadeTweens) do
-        tween:Play()
-    end
-
-    fadeTweens[1].Completed:Wait()
-    screenGui:Destroy()
+	stopHudAnimations()
+	fadeOut(root, 0.25)
+	screenGui:Destroy()
 end)
