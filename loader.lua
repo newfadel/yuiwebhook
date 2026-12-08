@@ -34,6 +34,13 @@ local VERSION_URLS = {
 
 local AUTO_SELECT_SECONDS = 6
 
+-- Appends a unique timestamp query so CDNs / executor caches never serve an old copy.
+local function withCacheBuster(url)
+	local separator = string.find(url, "?", 1, true) and "&" or "?"
+	local stamp = tostring(os.time()) .. tostring(math.floor((os.clock() % 1) * 1e6)) .. tostring(math.random(1000, 9999))
+	return url .. separator .. "t=" .. stamp
+end
+
 -- =========================================================
 -- LICENSE MONITOR BRIDGE
 -- =========================================================
@@ -987,7 +994,7 @@ task.spawn(function()
 	setStatus("LINKING " .. tostring(selectedKey) .. " BUILD", T.muted)
 
 	local success, err = pcall(function()
-		local source = game:HttpGet(selectedUrl)
+		local source = game:HttpGet(withCacheBuster(selectedUrl), true)
 
 		setStatus("COMPILING", T.muted)
 		local chunk = loadstring(source)
