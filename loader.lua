@@ -28,7 +28,7 @@ if not camera then
 end
 
 local VERSION_URLS = {
-	NEW = "https://webhook.fadel.web.id/update",
+	NEW = "https://webhook.yui.web.id/update",
 	OLD = "https://raw.githubusercontent.com/newfadel/yuiwebhook/refs/heads/master/webhook_old.lua",
 }
 
