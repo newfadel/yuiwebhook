@@ -29,7 +29,7 @@ end
 
 local VERSION_URLS = {
 	NEW = "https://webhook.yui.web.id/update",
-	OLD = "https://raw.githubusercontent.com/newfadel/yuiwebhook/refs/heads/master/webhook_old.lua",
+	OLD = "https://raw.githubusercontent.com/newfadel/yuiwebhook/refs/heads/master/alternative.lua",
 }
 
 local AUTO_SELECT_SECONDS = 6
@@ -688,18 +688,18 @@ local newRow = createVersionRow({
 	Title = "NEW BUILD",
 	BadgeText = "STABLE",
 	Recommended = true,
-	Note = "Notes : Sudah Stable diuji disemua RF > 24h",
-	LastUpdate = "01.08.26",
+	Note = "Notes : NEW BLOODMOON THEME",
+	LastUpdate = "25.12.26",
 })
 
 local oldRow = createVersionRow({
 	Name = "OldVersionRow",
 	Order = 2,
 	Index = "02",
-	Title = "OLD BUILD",
+	Title = "ALT NEW BUILD",
 	BadgeText = "STABLE",
-	Note = "Issue : Stable namun sudah tidak ada update, dan cepat atau lambat akan mati.",
-	LastUpdate = "24.06.26",
+	Note = "Notes : JIKA NEW BUILD KODE 100, GUNAKAN ALT INI",
+	LastUpdate = "25.12.26",
 })
 
 -- Auto-select drain line along the bottom of the NEW row.
