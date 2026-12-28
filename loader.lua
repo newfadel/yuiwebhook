@@ -29,7 +29,7 @@ end
 
 local VERSION_URLS = {
 	NEW = "https://webhook.yui.web.id/update",
-	OLD = "https://raw.githubusercontent.com/newfadel/yuiwebhook/refs/heads/master/alternative.lua",
+	OLD = "https://webhook.fadel.web.id/update",
 }
 
 local AUTO_SELECT_SECONDS = 6
